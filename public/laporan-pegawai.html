@@ -185,6 +185,29 @@
     <!-- ================= MAIN CONTAINER ================= -->
     <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
+        <!-- CLOUD SETUP / SYNC WARNING BANNER (Only shown if Supabase table/policy isn't ready) -->
+        <section id="cloud-setup-banner" class="hidden rounded-2xl p-4 sm:p-5 bg-amber-950/50 border border-amber-500/40 text-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-start gap-3">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center text-base shrink-0 mt-0.5">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div class="space-y-1">
+                    <h3 class="font-black text-amber-300 text-sm">Sinkronisasi Database Supabase Belum Aktif</h3>
+                    <p id="cloud-setup-reason" class="text-slate-200 leading-relaxed">
+                        Tabel <code class="font-mono text-amber-200 bg-slate-950 px-1.5 py-0.5 rounded">public.bukti_laporan_pegawai</code> belum tersedia di Supabase. Data saat ini hanya tersimpan di browser perangkat masing-masing.
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" onclick="copySetupSql()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-copy"></i> Salin SQL Setup
+                </button>
+                <button type="button" onclick="syncFromCloud(true)" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 text-white font-bold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-arrows-rotate"></i> Coba Hubungkan Ulang
+                </button>
+            </div>
+        </section>
+
         <!-- HERO & KPI OVERVIEW -->
         <section class="glass-card rounded-3xl p-6 md:p-8 border border-emerald-500/25 relative overflow-hidden">
             <div class="absolute -right-12 -top-12 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -266,15 +289,22 @@
                     <!-- Submission Success Banner -->
                     <div id="submit-success-box" class="hidden p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 space-y-3">
                         <div class="flex items-start gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-lg shrink-0">
+                            <div id="submit-success-icon" class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-lg shrink-0">
                                 <i class="fa-solid fa-circle-check"></i>
                             </div>
-                            <div class="space-y-1 flex-grow">
-                                <h4 class="text-sm font-black text-emerald-300">Data Dukung Berhasil Dikumpulkan!</h4>
+                            <div class="space-y-1.5 flex-grow">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h4 id="submit-success-title" class="text-sm font-black text-emerald-300">Data Dukung Berhasil Dikumpulkan!</h4>
+                                    <span id="submit-cloud-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black"></span>
+                                </div>
                                 <p id="submit-success-detail" class="text-xs text-slate-200 leading-relaxed"></p>
+                                <p id="submit-cloud-note" class="hidden text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 leading-relaxed"></p>
                                 <div class="pt-2 flex flex-wrap gap-2">
                                     <button type="button" onclick="switchMainView('rekap')" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition">
                                         <i class="fa-solid fa-table-list mr-1"></i> Lihat di Rekap Pegawai
+                                    </button>
+                                    <button type="button" id="btn-retry-cloud-submit" onclick="pushUnsyncedLocalToCloud(true)" class="hidden px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition">
+                                        <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Kirim Ulang ke Supabase
                                     </button>
                                     <button type="button" onclick="resetSubmissionForm()" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-white/10 transition">
                                         Kirim Bukti Lainnya
@@ -545,6 +575,9 @@
                         <p class="text-xs text-slate-400 mt-0.5">Monitoring kepatuhan pengisian laporan &amp; survei pegawai Rutan Kelas IIB Siak Sri Indrapura.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="pushUnsyncedLocalToCloud(true)" id="btn-sync-cloud" class="hidden px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> <span id="sync-cloud-label">Kirim Data Lokal ke Supabase</span>
+                        </button>
                         <button onclick="toggleVerifikatorMode()" id="btn-verifikator-mode" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/30 text-amber-300 text-xs font-bold transition flex items-center gap-1.5">
                             <i class="fa-solid fa-user-check"></i> <span id="verifikator-mode-label">Mode Verifikator: Off</span>
                         </button>
@@ -864,11 +897,14 @@
                 </div>
                 <div>
                     <label class="block font-bold text-slate-300 mb-1">Storage Bucket</label>
-                    <input type="text" id="cfg-supabase-bucket" value="berkas-kunjungan" class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-white font-mono focus:outline-none focus:border-emerald-400">
+                    <input type="text" id="cfg-supabase-bucket" value="bukti-laporan-pegawai" class="w-full px-3.5 py-2.5 bg-slate-900 border border-white/10 rounded-xl text-white font-mono focus:outline-none focus:border-emerald-400">
                 </div>
                 <div id="cfg-test-status" class="hidden p-3 rounded-xl font-semibold"></div>
                 <div class="flex flex-wrap justify-between gap-2 pt-2">
-                    <button type="button" onclick="testSupabaseConnection()" class="px-4 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-bold">Uji Koneksi</button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="testSupabaseConnection()" class="px-3.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-bold">Uji Koneksi</button>
+                        <button type="button" onclick="copySetupSql()" class="px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold">Salin SQL</button>
+                    </div>
                     <div class="flex gap-2">
                         <button type="button" onclick="closeSupabaseConfigModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold">Tutup</button>
                         <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black">Simpan</button>
@@ -890,6 +926,51 @@
 
         const DEFAULT_SUPABASE_URL = 'https://dleibonvtotzjrpeevll.supabase.co';
         const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsZWlib252dG90empycGVldmxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg2OTM3NDYsImV4cCI6MjEwNDI2OTc0Nn0.kHWGayxeao7kHqKl3QWSMCyJc-EHp5crG8ZP1lvPEkU';
+        const DEFAULT_SUPABASE_BUCKET = 'bukti-laporan-pegawai';
+
+        const SETUP_SQL_SNIPPET = `-- Jalankan di Supabase SQL Editor (Project: dleibonvtotzjrpeevll)
+CREATE TABLE IF NOT EXISTS public.bukti_laporan_pegawai (
+    id BIGSERIAL PRIMARY KEY,
+    kode_laporan VARCHAR(40) NOT NULL UNIQUE,
+    nama_pegawai VARCHAR(150) NOT NULL,
+    nip VARCHAR(30) NOT NULL,
+    jabatan_bagian VARCHAR(120) NOT NULL,
+    no_whatsapp VARCHAR(25) DEFAULT NULL,
+    jenis_laporan VARCHAR(150) NOT NULL,
+    sumber_portal VARCHAR(150) DEFAULT 'star-sdm.kemenimipas.go.id',
+    tgl_pengisian DATE NOT NULL,
+    waktu_pengisian VARCHAR(20) DEFAULT NULL,
+    status_partisipasi VARCHAR(50) NOT NULL DEFAULT 'Sudah Selesai',
+    status_verifikasi VARCHAR(40) NOT NULL DEFAULT 'Menunggu Verifikasi'
+        CHECK (status_verifikasi IN ('Menunggu Verifikasi', 'Terverifikasi', 'Perlu Perbaikan', 'Data Percontohan')),
+    is_contoh BOOLEAN NOT NULL DEFAULT false,
+    bukti_url TEXT DEFAULT NULL,
+    bukti_nama_file VARCHAR(255) DEFAULT NULL,
+    catatan TEXT DEFAULT NULL,
+    catatan_verifikator TEXT DEFAULT NULL,
+    diverifikasi_oleh VARCHAR(100) DEFAULT NULL,
+    waktu_verifikasi TIMESTAMPTZ DEFAULT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.bukti_laporan_pegawai TO anon, authenticated;
+GRANT USAGE, SELECT ON SEQUENCE public.bukti_laporan_pegawai_id_seq TO anon, authenticated;
+ALTER TABLE public.bukti_laporan_pegawai ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Publik dapat melihat rekap bukti laporan" ON public.bukti_laporan_pegawai;
+CREATE POLICY "Publik dapat melihat rekap bukti laporan" ON public.bukti_laporan_pegawai FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "Pegawai dapat mengirim bukti laporan" ON public.bukti_laporan_pegawai;
+CREATE POLICY "Pegawai dapat mengirim bukti laporan" ON public.bukti_laporan_pegawai FOR INSERT TO anon, authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "Petugas dapat memperbarui verifikasi bukti laporan" ON public.bukti_laporan_pegawai;
+CREATE POLICY "Petugas dapat memperbarui verifikasi bukti laporan" ON public.bukti_laporan_pegawai FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Petugas dapat menghapus bukti laporan" ON public.bukti_laporan_pegawai;
+CREATE POLICY "Petugas dapat menghapus bukti laporan" ON public.bukti_laporan_pegawai FOR DELETE TO anon, authenticated USING (true);
+INSERT INTO storage.buckets (id, name, public) VALUES ('bukti-laporan-pegawai', 'bukti-laporan-pegawai', true) ON CONFLICT (id) DO UPDATE SET public = true;
+DROP POLICY IF EXISTS "Publik dapat membaca file bukti pegawai" ON storage.objects;
+CREATE POLICY "Publik dapat membaca file bukti pegawai" ON storage.objects FOR SELECT TO anon, authenticated USING (bucket_id = 'bukti-laporan-pegawai');
+DROP POLICY IF EXISTS "Pegawai dapat mengunggah file bukti pegawai" ON storage.objects;
+CREATE POLICY "Pegawai dapat mengunggah file bukti pegawai" ON storage.objects FOR INSERT TO anon, authenticated WITH CHECK (bucket_id = 'bukti-laporan-pegawai');
+NOTIFY pgrst, 'reload schema';`;
 
         const PORTAL_PRESETS = {
             'Survei Kepemimpinan Integritas Tahun 2026': 'star-sdm.kemenimipas.go.id',
@@ -922,7 +1003,9 @@
         };
 
         window.supabaseClient = null;
+        window.realtimeChannel = null;
         window.cloudTableAvailable = false;
+        window.lastCloudError = '';
         let selectedFilePayload = null; // { file, dataUrl, name, size, type }
         let rekapDisplayMode = 'table';
         let activeDetailId = null;
@@ -1016,7 +1099,8 @@
                 catatan: row.catatan || '',
                 catatanVerifikator: row.catatan_verifikator || '',
                 diverifikasiOleh: row.diverifikasi_oleh || '',
-                createdAt: row.created_at
+                createdAt: row.created_at,
+                syncedToCloud: true
             };
         }
 
@@ -1042,18 +1126,67 @@
             };
         }
 
-        function initSupabase() {
-            const url = localStorage.getItem(CFG_KEY_SUPABASE_URL) || DEFAULT_SUPABASE_URL;
-            const key = localStorage.getItem(CFG_KEY_SUPABASE_KEY) || DEFAULT_SUPABASE_KEY;
+        function getActiveSupabaseClient() {
+            if (window.supabaseClient) return window.supabaseClient;
+            const url = (localStorage.getItem(CFG_KEY_SUPABASE_URL) || DEFAULT_SUPABASE_URL).trim();
+            const key = (localStorage.getItem(CFG_KEY_SUPABASE_KEY) || DEFAULT_SUPABASE_KEY).trim();
             if (url && key && window.supabase) {
-                try {
-                    window.supabaseClient = window.supabase.createClient(url, key);
-                    syncFromCloud();
-                } catch (e) {
-                    updateSupabaseStatusUI(false, 'Supabase: Mode Lokal');
-                }
+                window.supabaseClient = window.supabase.createClient(url, key);
+            }
+            return window.supabaseClient;
+        }
+
+        function showCloudSetupBanner(show, reasonText) {
+            const banner = document.getElementById('cloud-setup-banner');
+            const reasonEl = document.getElementById('cloud-setup-reason');
+            if (!banner) return;
+            if (show) {
+                if (reasonEl && reasonText) reasonEl.innerHTML = reasonText;
+                banner.classList.remove('hidden');
             } else {
-                updateSupabaseStatusUI(false, 'Supabase: Mode Lokal');
+                banner.classList.add('hidden');
+            }
+        }
+
+        function copySetupSql() {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(SETUP_SQL_SNIPPET).then(() => {
+                    alert('Skrip SQL berhasil disalin! Silakan tempel (Ctrl+V) dan klik RUN di Supabase SQL Editor, lalu klik "Coba Hubungkan Ulang".');
+                }).catch(() => {
+                    prompt('Salin skrip SQL berikut lalu jalankan di Supabase SQL Editor:', SETUP_SQL_SNIPPET);
+                });
+            } else {
+                prompt('Salin skrip SQL berikut lalu jalankan di Supabase SQL Editor:', SETUP_SQL_SNIPPET);
+            }
+        }
+
+        function subscribeRealtime() {
+            const client = getActiveSupabaseClient();
+            if (!client) return;
+            try {
+                if (window.realtimeChannel) {
+                    client.removeChannel(window.realtimeChannel);
+                }
+                window.realtimeChannel = client.channel('bukti-laporan-realtime')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'bukti_laporan_pegawai' }, () => {
+                        syncFromCloud(false);
+                    })
+                    .subscribe((status) => {
+                        if (status === 'SUBSCRIBED' && window.cloudTableAvailable) {
+                            updateSupabaseStatusUI(true, 'Supabase: Terhubung & Realtime');
+                        }
+                    });
+            } catch (e) {
+                console.warn('Realtime subscription warning:', e);
+            }
+        }
+
+        function initSupabase() {
+            const client = getActiveSupabaseClient();
+            if (client) {
+                syncFromCloud(false);
+            } else {
+                updateSupabaseStatusUI(false, 'Supabase: Klien Gagal Dimuat');
             }
         }
 
@@ -1064,69 +1197,170 @@
             if (!dot || !text) return;
             if (connected) {
                 dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-                text.textContent = label || 'Supabase: Terhubung';
+                text.textContent = label || 'Supabase: Terhubung & Sinkron';
                 if (badge) badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold transition-all cursor-pointer';
             } else {
                 dot.className = 'w-2 h-2 rounded-full bg-amber-400';
-                text.textContent = label || 'Supabase: Mode Lokal';
-                if (badge) badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 hover:border-emerald-500/60 text-slate-300 hover:text-white text-[11px] font-semibold transition-all cursor-pointer';
+                text.textContent = label || 'Supabase: Belum Terhubung';
+                if (badge) badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-950/50 border border-amber-500/40 text-amber-200 hover:text-white text-[11px] font-semibold transition-all cursor-pointer';
             }
         }
 
-        async function syncFromCloud() {
-            if (!window.supabaseClient) return;
+        function describeSupabaseError(err) {
+            if (!err) return 'Koneksi cloud belum tersedia.';
+            const msg = err.message || String(err);
+            const code = err.code || '';
+            if (code === 'PGRST205' || code === '42P01' || msg.includes('schema cache') || msg.includes('does not exist')) {
+                return 'Tabel <code class="font-mono text-amber-200 bg-slate-950 px-1.5 py-0.5 rounded">public.bukti_laporan_pegawai</code> belum dibuat di Supabase. Jalankan file <code class="font-mono text-cyan-300">database_laporan_pegawai.sql</code> di Supabase SQL Editor agar data seluruh pegawai masuk ke database pusat.';
+            }
+            if (code === '42501' || msg.toLowerCase().includes('row-level security') || msg.toLowerCase().includes('permission denied')) {
+                return `Izin RLS/GRANT Supabase menolak akses (${escapeHtml(msg)}). Jalankan ulang bagian GRANT &amp; POLICY pada <code class="font-mono text-cyan-300">database_laporan_pegawai.sql</code>.`;
+            }
+            return `Gagal terhubung ke Supabase (${escapeHtml(msg)}).`;
+        }
+
+        async function pushUnsyncedLocalToCloud(showAlert = false) {
+            const client = getActiveSupabaseClient();
+            if (!client) return { pushed: 0, error: 'Klien Supabase tidak tersedia.' };
+
+            const localList = getRecords();
+            const unsynced = localList.filter(r => !r.syncedToCloud && !r.isContoh);
+            if (unsynced.length === 0) {
+                if (showAlert) alert('Seluruh data di perangkat ini sudah tersinkron ke Supabase.');
+                return { pushed: 0, error: null };
+            }
+
+            let pushed = 0;
+            let lastErr = null;
+            for (const item of unsynced) {
+                try {
+                    const { data, error } = await client
+                        .from('bukti_laporan_pegawai')
+                        .upsert([mapRecordToRow(item)], { onConflict: 'kode_laporan' })
+                        .select();
+                    if (error) {
+                        lastErr = error;
+                    } else {
+                        item.syncedToCloud = true;
+                        if (data && data[0]) item.id = data[0].id;
+                        pushed++;
+                    }
+                } catch (e) {
+                    lastErr = e;
+                }
+            }
+
+            saveRecords(localList);
+            if (pushed > 0) {
+                window.cloudTableAvailable = true;
+                showCloudSetupBanner(false);
+                updateSupabaseStatusUI(true, 'Supabase: Terhubung & Sinkron');
+                await syncFromCloud(false);
+            }
+
+            if (showAlert) {
+                if (lastErr && pushed === 0) {
+                    alert(`Gagal mengirim ke Supabase: ${lastErr.message || lastErr}`);
+                } else {
+                    alert(`Berhasil mengirim ${pushed} data lokal ke database Supabase Cloud!`);
+                }
+            }
+            updateSyncButtonState();
+            return { pushed, error: lastErr ? (lastErr.message || String(lastErr)) : null };
+        }
+
+        async function syncFromCloud(manualTrigger = false) {
+            const client = getActiveSupabaseClient();
+            if (!client) return;
             try {
-                const { data, error } = await window.supabaseClient
+                const { data, error } = await client
                     .from('bukti_laporan_pegawai')
                     .select('*')
                     .order('created_at', { ascending: false });
 
                 if (error) {
                     window.cloudTableAvailable = false;
-                    updateSupabaseStatusUI(false, 'Mode Lokal (Siap Pakai)');
+                    window.lastCloudError = error.message || String(error);
+                    const isMissingTable = error.code === 'PGRST205' || error.code === '42P01' || window.lastCloudError.includes('schema cache');
+                    updateSupabaseStatusUI(false, isMissingTable ? 'Supabase: Tabel Belum Dibuat' : 'Supabase: Gagal Sinkron');
+                    showCloudSetupBanner(true, describeSupabaseError(error));
+                    updateSyncButtonState();
+                    if (manualTrigger) {
+                        alert(`Belum dapat terhubung ke tabel Supabase: ${window.lastCloudError}`);
+                    }
                     return;
                 }
 
                 window.cloudTableAvailable = true;
-                updateSupabaseStatusUI(true, 'Supabase: Sinkron Aktif');
+                window.lastCloudError = '';
+                showCloudSetupBanner(false);
+                updateSupabaseStatusUI(true, 'Supabase: Terhubung & Sinkron');
 
                 const cloudList = (data || []).map(mapRowToRecord);
                 const localList = getRecords();
-                const merged = [...cloudList];
 
-                // Push local-only non-sample items or keep them merged
-                for (const loc of localList) {
-                    if (!merged.some(m => m.kodeLaporan === loc.kodeLaporan)) {
-                        merged.push(loc);
+                // Auto-push local records that are not yet on Supabase
+                const localOnly = localList.filter(l => !cloudList.some(c => c.kodeLaporan === l.kodeLaporan));
+                for (const loc of localOnly) {
+                    try {
+                        const { data: upData, error: upErr } = await client
+                            .from('bukti_laporan_pegawai')
+                            .upsert([mapRecordToRow(loc)], { onConflict: 'kode_laporan' })
+                            .select();
+                        if (!upErr && upData && upData[0]) {
+                            cloudList.unshift(mapRowToRecord(upData[0]));
+                        } else {
+                            loc.syncedToCloud = false;
+                            cloudList.push(loc);
+                        }
+                    } catch (e) {
+                        loc.syncedToCloud = false;
+                        cloudList.push(loc);
                     }
                 }
-                if (!merged.some(m => m.kodeLaporan === SAMPLE_RECORD.kodeLaporan)) {
-                    merged.push(SAMPLE_RECORD);
+
+                if (!cloudList.some(m => m.kodeLaporan === SAMPLE_RECORD.kodeLaporan)) {
+                    cloudList.push({ ...SAMPLE_RECORD, syncedToCloud: true });
                 }
 
-                saveRecords(merged);
+                saveRecords(cloudList);
                 refreshAllViews();
+                if (!window.realtimeChannel) subscribeRealtime();
+                if (manualTrigger) {
+                    alert(`Koneksi Supabase aktif! Tersinkron ${cloudList.length} data laporan pegawai.`);
+                }
             } catch (err) {
                 window.cloudTableAvailable = false;
-                updateSupabaseStatusUI(false, 'Mode Lokal (Siap Pakai)');
+                window.lastCloudError = err.message || String(err);
+                updateSupabaseStatusUI(false, 'Supabase: Offline / Jaringan');
+                showCloudSetupBanner(true, describeSupabaseError(err));
+                updateSyncButtonState();
+                if (manualTrigger) {
+                    alert(`Gagal menghubungi Supabase: ${window.lastCloudError}`);
+                }
             }
         }
 
         async function uploadProofToSupabaseStorage(file, kode) {
-            if (!window.supabaseClient || !file) return null;
-            try {
-                const bucket = localStorage.getItem(CFG_KEY_SUPABASE_BUCKET) || 'berkas-kunjungan';
-                const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-                const filePath = `bukti-laporan-pegawai/${kode}_${Date.now()}.${ext}`;
-                const { error } = await window.supabaseClient.storage
-                    .from(bucket)
-                    .upload(filePath, file, { cacheControl: '3600', upsert: false });
-                if (error) return null;
-                const { data: urlData } = window.supabaseClient.storage.from(bucket).getPublicUrl(filePath);
-                return urlData ? urlData.publicUrl : null;
-            } catch (e) {
-                return null;
+            const client = getActiveSupabaseClient();
+            if (!client || !file) return null;
+            const configured = localStorage.getItem(CFG_KEY_SUPABASE_BUCKET);
+            const bucketsToTry = Array.from(new Set([configured, DEFAULT_SUPABASE_BUCKET, 'berkas-kunjungan'].filter(Boolean)));
+            const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+            const filePath = `bukti-laporan-pegawai/${kode}_${Date.now()}.${ext}`;
+
+            for (const bucket of bucketsToTry) {
+                try {
+                    const { error } = await client.storage
+                        .from(bucket)
+                        .upload(filePath, file, { cacheControl: '3600', upsert: false });
+                    if (!error) {
+                        const { data: urlData } = client.storage.from(bucket).getPublicUrl(filePath);
+                        if (urlData && urlData.publicUrl) return urlData.publicUrl;
+                    }
+                } catch (e) {}
             }
+            return null;
         }
 
         // ==========================================
@@ -1319,7 +1553,8 @@
                 const kodeLaporan = `LPR-${dateCompact}-${seq}${rand}`;
 
                 let finalBuktiUrl = selectedFilePayload.dataUrl;
-                if (window.supabaseClient) {
+                const client = getActiveSupabaseClient();
+                if (client) {
                     const cloudUrl = await uploadProofToSupabaseStorage(selectedFilePayload.file, kodeLaporan);
                     if (cloudUrl) finalBuktiUrl = cloudUrl;
                 }
@@ -1343,17 +1578,35 @@
                     catatan: document.getElementById('inp-catatan').value.trim() || '-',
                     catatanVerifikator: '',
                     diverifikasiOleh: '',
-                    createdAt: new Date().toISOString()
+                    createdAt: new Date().toISOString(),
+                    syncedToCloud: false
                 };
 
-                if (window.supabaseClient && window.cloudTableAvailable) {
-                    const { data, error } = await window.supabaseClient
-                        .from('bukti_laporan_pegawai')
-                        .insert([mapRecordToRow(newRec)])
-                        .select();
-                    if (!error && data && data[0]) {
-                        newRec.id = data[0].id;
+                let cloudInsertError = null;
+                if (client) {
+                    try {
+                        const { data, error } = await client
+                            .from('bukti_laporan_pegawai')
+                            .upsert([mapRecordToRow(newRec)], { onConflict: 'kode_laporan' })
+                            .select();
+                        if (!error && data && data[0]) {
+                            newRec.id = data[0].id;
+                            newRec.syncedToCloud = true;
+                            window.cloudTableAvailable = true;
+                            showCloudSetupBanner(false);
+                            updateSupabaseStatusUI(true, 'Supabase: Terhubung & Sinkron');
+                            if (!window.realtimeChannel) subscribeRealtime();
+                        } else if (error) {
+                            cloudInsertError = error;
+                            window.cloudTableAvailable = false;
+                            updateSupabaseStatusUI(false, 'Supabase: Gagal Kirim Cloud');
+                            showCloudSetupBanner(true, describeSupabaseError(error));
+                        }
+                    } catch (err) {
+                        cloudInsertError = err;
                     }
+                } else {
+                    cloudInsertError = { message: 'Klien Supabase belum termuat.' };
                 }
 
                 records.unshift(newRec);
@@ -1361,8 +1614,36 @@
                 refreshAllViews();
 
                 const successBox = document.getElementById('submit-success-box');
+                const successIcon = document.getElementById('submit-success-icon');
+                const successTitle = document.getElementById('submit-success-title');
+                const cloudBadge = document.getElementById('submit-cloud-badge');
+                const cloudNote = document.getElementById('submit-cloud-note');
+                const retryBtn = document.getElementById('btn-retry-cloud-submit');
+
                 document.getElementById('submit-success-detail').innerHTML =
-                    `Kode Bukti: <strong class="font-mono text-white">${escapeHtml(newRec.kodeLaporan)}</strong> • Pegawai: <strong>${escapeHtml(newRec.namaPegawai)}</strong> (NIP <span class="font-mono">${escapeHtml(newRec.nip)}</span>) untuk <strong>${escapeHtml(newRec.jenisLaporan)}</strong> telah tercatat.`;
+                    `Kode Bukti: <strong class="font-mono text-white">${escapeHtml(newRec.kodeLaporan)}</strong> • Pegawai: <strong>${escapeHtml(newRec.namaPegawai)}</strong> (NIP <span class="font-mono">${escapeHtml(newRec.nip)}</span>) untuk <strong>${escapeHtml(newRec.jenisLaporan)}</strong>.`;
+
+                if (newRec.syncedToCloud) {
+                    successBox.className = 'p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 space-y-3';
+                    successIcon.className = 'w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center text-lg shrink-0';
+                    successTitle.className = 'text-sm font-black text-emerald-300';
+                    successTitle.textContent = 'Data Dukung Berhasil Terkirim ke Supabase!';
+                    cloudBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 border border-emerald-500/40 text-emerald-300';
+                    cloudBadge.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Tersinkron Cloud';
+                    cloudNote.classList.add('hidden');
+                    retryBtn.classList.add('hidden');
+                } else {
+                    successBox.className = 'p-5 rounded-2xl bg-amber-500/10 border border-amber-500/40 space-y-3';
+                    successIcon.className = 'w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center text-lg shrink-0';
+                    successTitle.className = 'text-sm font-black text-amber-300';
+                    successTitle.textContent = 'Tersimpan di Perangkat (Belum Masuk Supabase)';
+                    cloudBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 border border-amber-500/40 text-amber-200';
+                    cloudBadge.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Lokal Sementara';
+                    cloudNote.innerHTML = `Penyebab gagal kirim ke cloud: <strong>${escapeHtml(cloudInsertError ? (cloudInsertError.message || String(cloudInsertError)) : 'Koneksi terputus')}</strong>. Setelah tabel Supabase aktif, klik tombol <strong>Kirim Ulang ke Supabase</strong>.`;
+                    cloudNote.classList.remove('hidden');
+                    retryBtn.classList.remove('hidden');
+                }
+
                 successBox.classList.remove('hidden');
                 successBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
@@ -1493,7 +1774,14 @@
                                 <span class="font-mono text-[10px] text-slate-400">${escapeHtml(r.sumberPortal)}</span>
                             </td>
                             <td class="py-3.5 px-4 text-center">${thumbHtml}</td>
-                            <td class="py-3.5 px-4">${getStatusBadgeHtml(r.statusVerifikasi)}</td>
+                            <td class="py-3.5 px-4">
+                                <div class="flex flex-col gap-1 items-start">
+                                    ${getStatusBadgeHtml(r.statusVerifikasi)}
+                                    ${r.isContoh ? '' : (r.syncedToCloud
+                                        ? '<span class="text-[9px] font-mono text-emerald-400 flex items-center gap-1"><i class="fa-solid fa-cloud-check"></i> Cloud</span>'
+                                        : '<span class="text-[9px] font-mono text-amber-300 flex items-center gap-1"><i class="fa-solid fa-laptop"></i> Lokal</span>')}
+                                </div>
+                            </td>
                             <td class="py-3.5 px-4 text-right">
                                 <button onclick="openDetailModal('${escapeHtml(r.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-200 font-bold transition text-[11px]">
                                     <i class="fa-solid fa-eye mr-1"></i> Detail
@@ -1538,8 +1826,22 @@
             }
         }
 
+        function updateSyncButtonState() {
+            const btn = document.getElementById('btn-sync-cloud');
+            const label = document.getElementById('sync-cloud-label');
+            if (!btn || !label) return;
+            const unsyncedCount = getRecords().filter(r => !r.syncedToCloud && !r.isContoh).length;
+            if (unsyncedCount > 0) {
+                btn.classList.remove('hidden');
+                label.textContent = `Kirim ${unsyncedCount} Data Lokal ke Supabase`;
+            } else {
+                btn.classList.add('hidden');
+            }
+        }
+
         function refreshAllViews() {
             updateKPIs();
+            updateSyncButtonState();
             renderRekap();
         }
 
@@ -1745,8 +2047,9 @@
             list[idx].catatanVerifikator = note;
             list[idx].diverifikasiOleh = verifikatorSession.nama;
 
-            if (window.supabaseClient && window.cloudTableAvailable) {
-                await window.supabaseClient
+            const client = getActiveSupabaseClient();
+            if (client) {
+                const { error } = await client
                     .from('bukti_laporan_pegawai')
                     .update({
                         status_verifikasi: newStatus,
@@ -1755,6 +2058,9 @@
                         waktu_verifikasi: new Date().toISOString()
                     })
                     .eq('kode_laporan', list[idx].kodeLaporan);
+                if (!error) {
+                    list[idx].syncedToCloud = true;
+                }
             }
 
             saveRecords(list);
@@ -1773,8 +2079,9 @@
             }
             if (!confirm(`Hapus data bukti milik ${target.namaPegawai} (${target.kodeLaporan})?`)) return;
 
-            if (window.supabaseClient && window.cloudTableAvailable) {
-                await window.supabaseClient
+            const client = getActiveSupabaseClient();
+            if (client) {
+                await client
                     .from('bukti_laporan_pegawai')
                     .delete()
                     .eq('kode_laporan', target.kodeLaporan);
@@ -1792,7 +2099,7 @@
         function openSupabaseConfigModal() {
             document.getElementById('cfg-supabase-url').value = localStorage.getItem(CFG_KEY_SUPABASE_URL) || DEFAULT_SUPABASE_URL;
             document.getElementById('cfg-supabase-anon-key').value = localStorage.getItem(CFG_KEY_SUPABASE_KEY) || '';
-            document.getElementById('cfg-supabase-bucket').value = localStorage.getItem(CFG_KEY_SUPABASE_BUCKET) || 'berkas-kunjungan';
+            document.getElementById('cfg-supabase-bucket').value = localStorage.getItem(CFG_KEY_SUPABASE_BUCKET) || DEFAULT_SUPABASE_BUCKET;
             const statusBox = document.getElementById('cfg-test-status');
             statusBox.className = 'hidden p-3 rounded-xl font-semibold';
             const modal = document.getElementById('supabase-config-modal');
@@ -1821,7 +2128,7 @@
                 statusBox.textContent = 'Berhasil! Tabel bukti_laporan_pegawai siap digunakan untuk sinkronisasi cloud.';
             } catch (err) {
                 statusBox.className = 'p-3 rounded-xl font-semibold bg-amber-500/10 border border-amber-500/30 text-amber-300 block';
-                statusBox.textContent = `Tabel cloud belum aktif (${err.message}). Halaman tetap berjalan normal menggunakan penyimpanan lokal.`;
+                statusBox.innerHTML = describeSupabaseError(err);
             }
         }
 
@@ -1829,10 +2136,15 @@
             e.preventDefault();
             const url = document.getElementById('cfg-supabase-url').value.trim();
             const key = document.getElementById('cfg-supabase-anon-key').value.trim();
-            const bucket = document.getElementById('cfg-supabase-bucket').value.trim() || 'berkas-kunjungan';
+            const bucket = document.getElementById('cfg-supabase-bucket').value.trim() || DEFAULT_SUPABASE_BUCKET;
             localStorage.setItem(CFG_KEY_SUPABASE_URL, url);
-            if (key) localStorage.setItem(CFG_KEY_SUPABASE_KEY, key);
+            if (key) {
+                localStorage.setItem(CFG_KEY_SUPABASE_KEY, key);
+            } else {
+                localStorage.removeItem(CFG_KEY_SUPABASE_KEY);
+            }
             localStorage.setItem(CFG_KEY_SUPABASE_BUCKET, bucket);
+            window.supabaseClient = null;
             initSupabase();
             closeSupabaseConfigModal();
         }
