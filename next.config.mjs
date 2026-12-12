@@ -43,6 +43,10 @@ const nextConfig = {
         source: '/berita',
         destination: '/berita.html',
       },
+      {
+        source: '/laporan-pegawai',
+        destination: '/laporan-pegawai.html',
+      },
     ];
   },
 };
