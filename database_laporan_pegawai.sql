@@ -4,8 +4,9 @@
 -- KEMENTERIAN IMIGRASI DAN PEMASYARAKATAN REPUBLIK INDONESIA
 -- ==============================================================================
 -- TARGET PLATFORM: SUPABASE (PostgreSQL 15+)
--- CATATAN: Jalankan skrip ini di Supabase SQL Editor untuk mengaktifkan sinkronisasi
--- cloud pada halaman /laporan-pegawai (laporan-pegawai.html).
+-- CARA PENGGUNAAN:
+-- Salin seluruh isi skrip ini lalu jalankan (Run) di Supabase SQL Editor
+-- pada project https://dleibonvtotzjrpeevll.supabase.co
 -- ==============================================================================
 
 CREATE TABLE IF NOT EXISTS public.bukti_laporan_pegawai (
@@ -39,31 +40,57 @@ CREATE INDEX IF NOT EXISTS idx_bukti_laporan_jenis ON public.bukti_laporan_pegaw
 CREATE INDEX IF NOT EXISTS idx_bukti_laporan_status ON public.bukti_laporan_pegawai (status_verifikasi);
 CREATE INDEX IF NOT EXISTS idx_bukti_laporan_created ON public.bukti_laporan_pegawai (created_at DESC);
 
+-- Hak akses eksplisit untuk API anon & authenticated Supabase
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.bukti_laporan_pegawai TO anon, authenticated;
+GRANT USAGE, SELECT ON SEQUENCE public.bukti_laporan_pegawai_id_seq TO anon, authenticated;
+
 -- Aktifkan Row Level Security (RLS) dengan kebijakan akses portal
 ALTER TABLE public.bukti_laporan_pegawai ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Publik dapat melihat rekap bukti laporan" ON public.bukti_laporan_pegawai;
 CREATE POLICY "Publik dapat melihat rekap bukti laporan"
     ON public.bukti_laporan_pegawai FOR SELECT
+    TO anon, authenticated
     USING (true);
 
 DROP POLICY IF EXISTS "Pegawai dapat mengirim bukti laporan" ON public.bukti_laporan_pegawai;
 CREATE POLICY "Pegawai dapat mengirim bukti laporan"
     ON public.bukti_laporan_pegawai FOR INSERT
+    TO anon, authenticated
     WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Petugas dapat memperbarui verifikasi bukti laporan" ON public.bukti_laporan_pegawai;
 CREATE POLICY "Petugas dapat memperbarui verifikasi bukti laporan"
     ON public.bukti_laporan_pegawai FOR UPDATE
+    TO anon, authenticated
     USING (true)
     WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Petugas dapat menghapus bukti laporan" ON public.bukti_laporan_pegawai;
 CREATE POLICY "Petugas dapat menghapus bukti laporan"
     ON public.bukti_laporan_pegawai FOR DELETE
+    TO anon, authenticated
     USING (true);
 
--- Aktifkan Realtime untuk tabel bukti_laporan_pegawai (abaikan jika sudah tergabung)
+-- Bucket Storage Publik untuk file screenshot/PDF pegawai
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('bukti-laporan-pegawai', 'bukti-laporan-pegawai', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Publik dapat membaca file bukti pegawai" ON storage.objects;
+CREATE POLICY "Publik dapat membaca file bukti pegawai"
+    ON storage.objects FOR SELECT
+    TO anon, authenticated
+    USING (bucket_id = 'bukti-laporan-pegawai');
+
+DROP POLICY IF EXISTS "Pegawai dapat mengunggah file bukti pegawai" ON storage.objects;
+CREATE POLICY "Pegawai dapat mengunggah file bukti pegawai"
+    ON storage.objects FOR INSERT
+    TO anon, authenticated
+    WITH CHECK (bucket_id = 'bukti-laporan-pegawai');
+
+-- Aktifkan Realtime untuk tabel bukti_laporan_pegawai
 DO $$
 BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.bukti_laporan_pegawai;
@@ -101,3 +128,6 @@ ON CONFLICT (kode_laporan) DO UPDATE SET
     nip = EXCLUDED.nip,
     jenis_laporan = EXCLUDED.jenis_laporan,
     bukti_url = EXCLUDED.bukti_url;
+
+-- Segarkan cache skema PostgREST agar tabel langsung terbaca tanpa jeda
+NOTIFY pgrst, 'reload schema';
