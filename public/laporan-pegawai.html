@@ -205,6 +205,9 @@
                 <button type="button" onclick="syncFromCloud(true)" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/15 text-white font-bold transition flex items-center gap-1.5">
                     <i class="fa-solid fa-arrows-rotate"></i> Coba Hubungkan Ulang
                 </button>
+                <button type="button" onclick="document.getElementById('cloud-setup-banner').classList.add('hidden')" class="px-2.5 py-2 rounded-xl bg-slate-900/70 hover:bg-slate-800 text-slate-300 font-bold transition" title="Sembunyikan">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
             </div>
         </section>
 
@@ -920,15 +923,15 @@
         // ==========================================
         const DB_KEY_LAPORAN = 'rutan_siak_db_laporan_pegawai';
         const DB_KEY_ADMIN_SESSION = 'rutan_siak_admin_session';
-        const CFG_KEY_SUPABASE_URL = 'rutan_siak_supabase_url';
-        const CFG_KEY_SUPABASE_KEY = 'rutan_siak_supabase_key';
-        const CFG_KEY_SUPABASE_BUCKET = 'rutan_siak_supabase_bucket';
+        const CFG_KEY_SUPABASE_URL = 'rutan_siak_laporan_supabase_url';
+        const CFG_KEY_SUPABASE_KEY = 'rutan_siak_laporan_supabase_key';
+        const CFG_KEY_SUPABASE_BUCKET = 'rutan_siak_laporan_supabase_bucket';
 
-        const DEFAULT_SUPABASE_URL = 'https://dleibonvtotzjrpeevll.supabase.co';
-        const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRsZWlib252dG90empycGVldmxsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg2OTM3NDYsImV4cCI6MjEwNDI2OTc0Nn0.kHWGayxeao7kHqKl3QWSMCyJc-EHp5crG8ZP1lvPEkU';
+        const DEFAULT_SUPABASE_URL = 'https://ihwprrrdiifwqvxnwiee.supabase.co';
+        const DEFAULT_SUPABASE_KEY = 'sb_publishable_0P0kwxw8xAQ84WmS0mIR9g_LVLBKWtY';
         const DEFAULT_SUPABASE_BUCKET = 'bukti-laporan-pegawai';
 
-        const SETUP_SQL_SNIPPET = `-- Jalankan di Supabase SQL Editor (Project: dleibonvtotzjrpeevll)
+        const SETUP_SQL_SNIPPET = `-- Jalankan di Supabase SQL Editor (Project: ihwprrrdiifwqvxnwiee)
 CREATE TABLE IF NOT EXISTS public.bukti_laporan_pegawai (
     id BIGSERIAL PRIMARY KEY,
     kode_laporan VARCHAR(40) NOT NULL UNIQUE,
@@ -965,11 +968,15 @@ DROP POLICY IF EXISTS "Petugas dapat memperbarui verifikasi bukti laporan" ON pu
 CREATE POLICY "Petugas dapat memperbarui verifikasi bukti laporan" ON public.bukti_laporan_pegawai FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
 DROP POLICY IF EXISTS "Petugas dapat menghapus bukti laporan" ON public.bukti_laporan_pegawai;
 CREATE POLICY "Petugas dapat menghapus bukti laporan" ON public.bukti_laporan_pegawai FOR DELETE TO anon, authenticated USING (true);
-INSERT INTO storage.buckets (id, name, public) VALUES ('bukti-laporan-pegawai', 'bukti-laporan-pegawai', true) ON CONFLICT (id) DO UPDATE SET public = true;
-DROP POLICY IF EXISTS "Publik dapat membaca file bukti pegawai" ON storage.objects;
-CREATE POLICY "Publik dapat membaca file bukti pegawai" ON storage.objects FOR SELECT TO anon, authenticated USING (bucket_id = 'bukti-laporan-pegawai');
-DROP POLICY IF EXISTS "Pegawai dapat mengunggah file bukti pegawai" ON storage.objects;
-CREATE POLICY "Pegawai dapat mengunggah file bukti pegawai" ON storage.objects FOR INSERT TO anon, authenticated WITH CHECK (bucket_id = 'bukti-laporan-pegawai');
+DO $$
+BEGIN
+    INSERT INTO storage.buckets (id, name, public) VALUES ('bukti-laporan-pegawai', 'bukti-laporan-pegawai', true) ON CONFLICT (id) DO UPDATE SET public = true;
+    DROP POLICY IF EXISTS "Publik dapat membaca file bukti pegawai" ON storage.objects;
+    CREATE POLICY "Publik dapat membaca file bukti pegawai" ON storage.objects FOR SELECT TO anon, authenticated USING (bucket_id = 'bukti-laporan-pegawai');
+    DROP POLICY IF EXISTS "Pegawai dapat mengunggah file bukti pegawai" ON storage.objects;
+    CREATE POLICY "Pegawai dapat mengunggah file bukti pegawai" ON storage.objects FOR INSERT TO anon, authenticated WITH CHECK (bucket_id = 'bukti-laporan-pegawai');
+EXCEPTION WHEN insufficient_privilege THEN NULL; WHEN OTHERS THEN NULL;
+END $$;
 NOTIFY pgrst, 'reload schema';`;
 
         const PORTAL_PRESETS = {
@@ -1140,7 +1147,8 @@ NOTIFY pgrst, 'reload schema';`;
             const banner = document.getElementById('cloud-setup-banner');
             const reasonEl = document.getElementById('cloud-setup-reason');
             if (!banner) return;
-            if (show) {
+            // Tampilkan banner teknis hanya untuk admin/verifikator agar tampilan pegawai tetap bersih
+            if (show && verifikatorSession) {
                 if (reasonEl && reasonText) reasonEl.innerHTML = reasonText;
                 banner.classList.remove('hidden');
             } else {
