@@ -6,7 +6,7 @@
 -- TARGET PLATFORM: SUPABASE (PostgreSQL 15+)
 -- CARA PENGGUNAAN:
 -- Salin seluruh isi skrip ini lalu jalankan (Run) di Supabase SQL Editor
--- pada project https://dleibonvtotzjrpeevll.supabase.co
+-- pada project https://ihwprrrdiifwqvxnwiee.supabase.co
 -- ==============================================================================
 
 CREATE TABLE IF NOT EXISTS public.bukti_laporan_pegawai (
@@ -73,22 +73,28 @@ CREATE POLICY "Petugas dapat menghapus bukti laporan"
     TO anon, authenticated
     USING (true);
 
--- Bucket Storage Publik untuk file screenshot/PDF pegawai
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('bukti-laporan-pegawai', 'bukti-laporan-pegawai', true)
-ON CONFLICT (id) DO UPDATE SET public = true;
+-- Bucket Storage Publik (aman dari rollback jika hak akses storage.objects dibatasi)
+DO $$
+BEGIN
+    INSERT INTO storage.buckets (id, name, public)
+    VALUES ('bukti-laporan-pegawai', 'bukti-laporan-pegawai', true)
+    ON CONFLICT (id) DO UPDATE SET public = true;
 
-DROP POLICY IF EXISTS "Publik dapat membaca file bukti pegawai" ON storage.objects;
-CREATE POLICY "Publik dapat membaca file bukti pegawai"
-    ON storage.objects FOR SELECT
-    TO anon, authenticated
-    USING (bucket_id = 'bukti-laporan-pegawai');
+    DROP POLICY IF EXISTS "Publik dapat membaca file bukti pegawai" ON storage.objects;
+    CREATE POLICY "Publik dapat membaca file bukti pegawai"
+        ON storage.objects FOR SELECT
+        TO anon, authenticated
+        USING (bucket_id = 'bukti-laporan-pegawai');
 
-DROP POLICY IF EXISTS "Pegawai dapat mengunggah file bukti pegawai" ON storage.objects;
-CREATE POLICY "Pegawai dapat mengunggah file bukti pegawai"
-    ON storage.objects FOR INSERT
-    TO anon, authenticated
-    WITH CHECK (bucket_id = 'bukti-laporan-pegawai');
+    DROP POLICY IF EXISTS "Pegawai dapat mengunggah file bukti pegawai" ON storage.objects;
+    CREATE POLICY "Pegawai dapat mengunggah file bukti pegawai"
+        ON storage.objects FOR INSERT
+        TO anon, authenticated
+        WITH CHECK (bucket_id = 'bukti-laporan-pegawai');
+EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+    WHEN OTHERS THEN NULL;
+END $$;
 
 -- Aktifkan Realtime untuk tabel bukti_laporan_pegawai
 DO $$
@@ -97,6 +103,8 @@ BEGIN
 EXCEPTION
     WHEN duplicate_object THEN NULL;
     WHEN undefined_object THEN NULL;
+    WHEN insufficient_privilege THEN NULL;
+    WHEN OTHERS THEN NULL;
 END $$;
 
 -- Seed Data Percontohan (Berdasarkan contoh pengisian Survei Kepemimpinan Integritas 2026)
